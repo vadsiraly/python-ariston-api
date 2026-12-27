@@ -5,7 +5,7 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Any, Optional
 
-from .ariston_api import AristonAPI
+from .ariston_api import AristonAPI, ConnectionException
 from .const import (
     CustomDeviceFeatures,
     DeviceFeatures,
@@ -44,7 +44,10 @@ class AristonVelisBaseDevice(AristonBaseDevice, ABC):
 
     def update_state(self) -> None:
         """Update the device states from the cloud"""
-        self.data = self.api.get_velis_plant_data(self.plant_data, self.gw)
+        data = self.api.get_velis_plant_data(self.plant_data, self.gw)
+        if not data:
+            raise ConnectionException(f"Empty plant data received for {self.gw}")
+        self.data = data
         self._settings_poll_counter += 1
         if (
             not self.plant_settings
@@ -60,7 +63,10 @@ class AristonVelisBaseDevice(AristonBaseDevice, ABC):
 
     async def async_update_state(self) -> None:
         """Async update the device states from the cloud"""
-        self.data = await self.api.async_get_velis_plant_data(self.plant_data, self.gw)
+        data = await self.api.async_get_velis_plant_data(self.plant_data, self.gw)
+        if not data:
+            raise ConnectionException(f"Empty plant data received for {self.gw}")
+        self.data = data
         self._settings_poll_counter += 1
         if (
             not self.plant_settings

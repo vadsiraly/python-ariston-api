@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from typing import Any, Optional
@@ -53,6 +54,7 @@ class AristonAPI:
         password: str,
         api_url: str = ARISTON_API_URL,
         user_agent: str = ARISTON_USER_AGENT,
+        session: Optional[aiohttp.ClientSession] = None,
     ) -> None:
         """Constructor for Ariston API."""
         self.__username = username
@@ -60,6 +62,22 @@ class AristonAPI:
         self.__api_url = api_url
         self.__token = ""
         self.__user_agent = user_agent
+        self.__external_session = session
+        self.__session: Optional[aiohttp.ClientSession] = None
+
+    async def _get_async_session(self) -> aiohttp.ClientSession:
+        """Return external aiohttp session or lazily create a reusable internal one."""
+        if self.__external_session is not None and not self.__external_session.closed:
+            return self.__external_session
+        if self.__session is None or self.__session.closed:
+            self.__session = aiohttp.ClientSession()
+        return self.__session
+
+    async def async_close(self) -> None:
+        """Close internally created aiohttp session if open."""
+        if self.__session is not None and not self.__session.closed:
+            await self.__session.close()
+        self.__session = None
 
     def connect(self) -> bool:
         """Login to ariston cloud and get token"""
@@ -491,7 +509,7 @@ class AristonAPI:
             params,
         )
         response = requests.request(
-            method, path, params=params, json=body, headers=headers, timeout=30000
+            method, path, params=params, json=body, headers=headers, timeout=30
         )
         if not response.ok:
             match response.status_code:
@@ -962,42 +980,55 @@ class AristonAPI:
             params,
         )
 
-        async with aiohttp.ClientSession() as session:
-            response = await session.request(
-                method, path, params=params, json=body, headers=headers
-            )
+        session = await self._get_async_session()
+        timeout = aiohttp.ClientTimeout(total=30)
 
-            if not response.ok:
-                match response.status:
-                    case 405:
-                        if not is_retry:
-                            if await self.async_connect():
+        try:
+            async with session.request(
+                method,
+                path,
+                params=params,
+                json=body,
+                headers=headers,
+                timeout=timeout,
+            ) as response:
+                if not response.ok:
+                    match response.status:
+                        case 401 | 405:
+                            if not is_retry:
+                                if await self.async_connect():
+                                    return await self.__async_request(
+                                        method, path, params, body, True
+                                    )
+                                raise ConnectionException(
+                                    "Login failed (password changed?)"
+                                )
+                            raise ConnectionException("Invalid token")
+                        case 404:
+                            return None
+                        case 429:
+                            content = await response.content.read()
+                            raise ConnectionException(response.status, content)
+                        case _:
+                            if not is_retry:
+                                await asyncio.sleep(5)
                                 return await self.__async_request(
                                     method, path, params, body, True
                                 )
-                            raise ConnectionException(
-                                "Login failed (password changed?)"
-                            )
-                        raise ConnectionException("Invalid token")
-                    case 404:
-                        return None
-                    case 429:
-                        content = await response.content.read()
-                        raise ConnectionException(response.status, content)
-                    case _:
-                        if not is_retry:
-                            await asyncio.sleep(5)
-                            return await self.__async_request(
-                                method, path, params, body, True
-                            )
-                        raise ConnectionException(response.status)
+                            raise ConnectionException(response.status)
 
-            if response.content_length and response.content_length > 0:
-                json = await response.json()
-                _LOGGER.debug("Response %s", json)
-                return json
+                text = await response.text()
+                if text and text.strip():
+                    data = json.loads(text)
+                    _LOGGER.debug("Response %s", data)
+                    return data
 
-            return None
+                return None
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            if not is_retry:
+                await asyncio.sleep(5)
+                return await self.__async_request(method, path, params, body, True)
+            raise ConnectionException(str(err)) from err
 
     async def _async_post(self, path: str, body: Any) -> Any:
         """Async POST request"""
