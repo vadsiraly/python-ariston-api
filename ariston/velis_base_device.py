@@ -21,6 +21,8 @@ _LOGGER = logging.getLogger(__name__)
 class AristonVelisBaseDevice(AristonBaseDevice, ABC):
     """Class representing a physical device, it's state and properties."""
 
+    _SETTINGS_REFRESH_INTERVAL: int = 10
+
     def __init__(
         self,
         api: AristonAPI,
@@ -28,6 +30,7 @@ class AristonVelisBaseDevice(AristonBaseDevice, ABC):
     ) -> None:
         super().__init__(api, attributes)
         self.plant_settings: dict[str, Any] = dict()
+        self._settings_poll_counter: int = 0
 
     @property
     @abstractmethod
@@ -42,22 +45,48 @@ class AristonVelisBaseDevice(AristonBaseDevice, ABC):
     def update_state(self) -> None:
         """Update the device states from the cloud"""
         self.data = self.api.get_velis_plant_data(self.plant_data, self.gw)
+        self._settings_poll_counter += 1
+        if (
+            not self.plant_settings
+            or self._settings_poll_counter >= self._SETTINGS_REFRESH_INTERVAL
+        ):
+            try:
+                self.update_settings()
+                self._settings_poll_counter = 0
+            except Exception:  # pylint: disable=broad-except
+                _LOGGER.warning(
+                    "Failed to refresh plant settings for %s", self.gw, exc_info=True
+                )
 
     async def async_update_state(self) -> None:
         """Async update the device states from the cloud"""
         self.data = await self.api.async_get_velis_plant_data(self.plant_data, self.gw)
+        self._settings_poll_counter += 1
+        if (
+            not self.plant_settings
+            or self._settings_poll_counter >= self._SETTINGS_REFRESH_INTERVAL
+        ):
+            try:
+                await self.async_update_settings()
+                self._settings_poll_counter = 0
+            except Exception:  # pylint: disable=broad-except
+                _LOGGER.warning(
+                    "Failed to refresh plant settings for %s", self.gw, exc_info=True
+                )
 
     def update_settings(self) -> None:
         """Get device settings wrapper"""
-        self.plant_settings = self.api.get_velis_plant_settings(
-            self.plant_data, self.gw
-        )
+        settings = self.api.get_velis_plant_settings(self.plant_data, self.gw)
+        if settings:
+            self.plant_settings = settings
 
     async def async_update_settings(self) -> None:
         """Get device settings wrapper"""
-        self.plant_settings = await self.api.async_get_velis_plant_settings(
+        settings = await self.api.async_get_velis_plant_settings(
             self.plant_data, self.gw
         )
+        if settings:
+            self.plant_settings = settings
 
     def set_power(self, power: bool):
         """Set water heater power"""
