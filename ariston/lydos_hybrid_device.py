@@ -59,6 +59,42 @@ class AristonLydosHybridDevice(AristonEvoLydosDevice):
         )
 
     @property
+    def water_heater_maximum_green_temperature(self) -> Optional[float]:
+        """Get water heater maximum green temperature"""
+        return self.plant_settings.get(
+            SeDeviceSettings.SE_MAX_GREEN_SETPOINT_TEMPERATURE, None
+        )
+
+    @property
+    def water_heater_maximum_temperature(self) -> Optional[float]:
+        """Get water heater maximum temperature"""
+        if self.water_heater_mode_value == LydosPlantMode.GREEN.value:
+            max_green = self.water_heater_maximum_green_temperature
+            return max_green if max_green is not None else 53.0
+        if self.water_heater_mode_value == LydosPlantMode.BOOST.value:
+            max_boost = self.water_heater_maximum_setpoint_temperature_maximum
+            if max_boost is not None:
+                return max_boost
+        return super().water_heater_maximum_temperature
+
+    @property
+    def water_heater_target_temperature(self) -> Optional[float]:
+        """Get water heater target temperature"""
+        if self.water_heater_mode_value == LydosPlantMode.BOOST.value:
+            boost_temp = self.boost_req_temp_value
+            if boost_temp is not None:
+                return boost_temp
+        target_temp = super().water_heater_target_temperature
+        if (
+            self.water_heater_mode_value == LydosPlantMode.GREEN.value
+            and target_temp is not None
+        ):
+            max_green = self.water_heater_maximum_temperature
+            if max_green is not None:
+                return min(target_temp, max_green)
+        return target_temp
+
+    @property
     def electric_consumption_for_water_last_two_hours(self) -> int:
         """Get electric consumption for water last value"""
         return self._get_consumption_sequence_last_value(
@@ -138,11 +174,25 @@ class AristonLydosHybridDevice(AristonEvoLydosDevice):
 
     def set_water_heater_temperature(self, temperature: float):
         """Set water heater temperature"""
+        if self.water_heater_mode_value == LydosPlantMode.BOOST.value:
+            self.set_water_heater_boost_req_temp(temperature)
+            return
+        if self.water_heater_mode_value == LydosPlantMode.GREEN.value:
+            max_green = self.water_heater_maximum_temperature
+            if max_green is not None and temperature > max_green:
+                temperature = max_green
         self.api.set_lydos_temperature(self.gw, temperature)
         self.data[LydosHybridDeviceProperties.REQ_TEMP] = temperature
 
     async def async_set_water_heater_temperature(self, temperature: float):
         """Async set water heater temperature"""
+        if self.water_heater_mode_value == LydosPlantMode.BOOST.value:
+            await self.async_set_water_heater_boost_req_temp(temperature)
+            return
+        if self.water_heater_mode_value == LydosPlantMode.GREEN.value:
+            max_green = self.water_heater_maximum_temperature
+            if max_green is not None and temperature > max_green:
+                temperature = max_green
         await self.api.async_set_lydos_temperature(self.gw, temperature)
         self.data[LydosHybridDeviceProperties.REQ_TEMP] = temperature
 
@@ -151,8 +201,19 @@ class AristonLydosHybridDevice(AristonEvoLydosDevice):
         """Get water heater boost requested temperature"""
         return self.data.get(LydosHybridDeviceProperties.BOOST_REQ_TEMP, None)
 
+    def set_water_heater_boost_req_temp(self, temperature: float):
+        """Set water heater boost requested temperature"""
+        max_boost = self.water_heater_maximum_setpoint_temperature_maximum
+        if max_boost is not None and temperature > max_boost:
+            temperature = max_boost
+        self.api.set_lydos_boost_temperature(self.gw, temperature)
+        self.data[LydosHybridDeviceProperties.BOOST_REQ_TEMP] = temperature
+
     async def async_set_water_heater_boost_req_temp(self, temperature: float):
         """Async set water heater boost requested temperature"""
+        max_boost = self.water_heater_maximum_setpoint_temperature_maximum
+        if max_boost is not None and temperature > max_boost:
+            temperature = max_boost
         await self.api.async_set_lydos_boost_temperature(self.gw, temperature)
         self.data[LydosHybridDeviceProperties.BOOST_REQ_TEMP] = temperature
 
