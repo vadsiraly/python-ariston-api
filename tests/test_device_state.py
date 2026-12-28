@@ -78,6 +78,9 @@ class AristonEvoOneDeviceTests(unittest.TestCase):
         self.api.async_get_velis_plant_data = AsyncMock(
             return_value={EvoOneDeviceProperties.TEMP: 51.0}
         )
+        self.api.async_get_velis_plant_settings = AsyncMock(
+            return_value={"MedMaxSetpointTemperature": 65}
+        )
 
         asyncio.run(self.device.async_update_state())
 
@@ -88,6 +91,32 @@ class AristonEvoOneDeviceTests(unittest.TestCase):
             self.device.data,
             {EvoOneDeviceProperties.TEMP: 51.0},
         )
+        self.assertEqual(
+            self.device.plant_settings,
+            {"MedMaxSetpointTemperature": 65},
+        )
+
+    def test_empty_plant_data_raises_and_preserves_state(self):
+        self.device.data = {EvoOneDeviceProperties.TEMP: 49.0}
+        self.api.get_velis_plant_data.return_value = {}
+        self.api.async_get_velis_plant_data = AsyncMock(return_value={})
+
+        with self.assertRaises(ConnectionException):
+            self.device.update_state()
+        with self.assertRaises(ConnectionException):
+            asyncio.run(self.device.async_update_state())
+
+        self.assertEqual(self.device.data, {EvoOneDeviceProperties.TEMP: 49.0})
+
+    def test_periodic_settings_refresh_runs_every_interval(self):
+        self.api.get_velis_plant_data.return_value = {EvoOneDeviceProperties.TEMP: 50.0}
+        self.api.get_velis_plant_settings.return_value = {"setting": 1}
+
+        # First poll populates empty settings; next 9 polls skip settings refresh; 11th refreshes again.
+        for _ in range(11):
+            self.device.update_state()
+
+        self.assertEqual(self.api.get_velis_plant_settings.call_count, 2)
 
     def test_energy_value_uses_last_sample_for_requested_interval(self):
         self.device.consumptions_sequences = [

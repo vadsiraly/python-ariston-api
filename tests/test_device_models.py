@@ -349,12 +349,12 @@ class AristonDeviceModelTests(unittest.TestCase):
         self.assertEqual(device.api.async_set_velis_plant_setting.await_count, 3)
 
         missing = self.make_device(AristonNuosSplitDevice)
-        missing.api.get_velis_plant_data.return_value = {}
+        missing.api.get_velis_plant_data.return_value = {"gw": "gw-1"}
         missing.set_water_heater_reduced_temperature(38)
         self.assertEqual(missing.api.set_nuos_temperature.call_args.args[1:3], (0, 38))
 
         async_missing = self.make_device(AristonNuosSplitDevice)
-        async_missing.api.async_get_velis_plant_data = AsyncMock(return_value={})
+        async_missing.api.async_get_velis_plant_data = AsyncMock(return_value={"gw": "gw-1"})
         async_missing.api.async_set_nuos_temperature = AsyncMock()
         asyncio.run(async_missing.async_set_water_heater_reduced_temperature(37))
         self.assertEqual(
@@ -363,7 +363,7 @@ class AristonDeviceModelTests(unittest.TestCase):
         )
 
         missing_temperature = self.make_device(AristonNuosSplitDevice)
-        missing_temperature.api.get_velis_plant_data.return_value = {}
+        missing_temperature.api.get_velis_plant_data.return_value = {"gw": "gw-1"}
         missing_temperature.set_water_heater_temperature(59)
         self.assertEqual(
             missing_temperature.api.set_nuos_temperature.call_args.args[1:3],
@@ -371,7 +371,7 @@ class AristonDeviceModelTests(unittest.TestCase):
         )
 
         async_missing_temperature = self.make_device(AristonNuosSplitDevice)
-        async_missing_temperature.api.async_get_velis_plant_data = AsyncMock(return_value={})
+        async_missing_temperature.api.async_get_velis_plant_data = AsyncMock(return_value={"gw": "gw-1"})
         async_missing_temperature.api.async_set_nuos_temperature = AsyncMock()
         asyncio.run(async_missing_temperature.async_set_water_heater_temperature(61))
         self.assertEqual(
