@@ -1354,6 +1354,68 @@ class AristonAPIRequestTests(unittest.TestCase):
 
         asyncio.run(exercise())
 
+    def test_external_aiohttp_session_reused_and_handles_chunked_responses(self):
+        class ExternalResponseContext:
+            def __init__(self, response):
+                self._response = response
+
+            async def __aenter__(self):
+                return self._response
+
+            async def __aexit__(self, exc_type, exc_value, traceback):
+                return None
+
+        class ChunkedAsyncResponse(FakeAsyncResponse):
+            def __init__(self, text_body, status_code=200):
+                super().__init__(payload=None, status_code=status_code, content=b"")
+                self.content_length = None
+                self._text_body = text_body
+
+            async def text(self):
+                return self._text_body
+
+        class FakeExternalSession:
+            def __init__(self, responses):
+                self._responses = list(responses)
+                self.closed = False
+                self.calls = []
+
+            def request(self, *args, **kwargs):
+                self.calls.append((args, kwargs))
+                return ExternalResponseContext(self._responses.pop(0))
+
+        external = FakeExternalSession(
+            [
+                ChunkedAsyncResponse('{"ok": true}'),
+                ChunkedAsyncResponse("   "),
+                ChunkedAsyncResponse("not json"),
+            ]
+        )
+        api = AristonAPI("user", "password", session=external)
+
+        async def exercise():
+            with patch(
+                "ariston.ariston_api.aiohttp.ClientSession",
+                side_effect=AssertionError("should not create a new ClientSession"),
+            ):
+                self.assertEqual(
+                    await api._async_get("https://example.test/chunked"),
+                    {"ok": True},
+                )
+                self.assertIsNone(
+                    await api._async_get("https://example.test/chunked-empty")
+                )
+                with self.assertRaisesRegex(ConnectionException, "not JSON"):
+                    await api._async_get("https://example.test/chunked-bad")
+                await api.async_close()
+
+        asyncio.run(exercise())
+        self.assertEqual(len(external.calls), 3)
+        self.assertFalse(external.closed)
+        self.assertEqual(
+            external.calls[0][1]["timeout"], aiohttp.ClientTimeout(total=30)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

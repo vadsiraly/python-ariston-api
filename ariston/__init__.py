@@ -4,6 +4,8 @@ import asyncio
 import logging
 from typing import Any, Optional, Type
 
+import aiohttp
+
 from .ariston_api import AristonAPI, ConnectionException
 from .const import (
     ARISTON_API_URL,
@@ -52,10 +54,18 @@ class Ariston:
         password: str,
         api_url: str = ARISTON_API_URL,
         user_agent: str = ARISTON_USER_AGENT,
+        session: Optional[aiohttp.ClientSession] = None,
     ) -> bool:
         """Connect to the ariston cloud"""
-        self.api = AristonAPI(username, password, api_url, user_agent)
+        self.api = AristonAPI(
+            username, password, api_url, user_agent, session=session
+        )
         return await self.api.async_connect()
+
+    async def async_close(self) -> None:
+        """Close the underlying API session if owned by this instance"""
+        if self.api is not None:
+            await self.api.async_close()
 
     async def async_discover(self) -> list[dict[str, Any]]:
         """Retreive ariston devices from the cloud"""
@@ -171,9 +181,10 @@ async def _async_connect(
     password: str,
     api_url: str = ARISTON_API_URL,
     user_agent: str = ARISTON_USER_AGENT,
+    session: Optional[aiohttp.ClientSession] = None,
 ) -> AristonAPI:
     """Async connect to ariston api"""
-    api = AristonAPI(username, password, api_url, user_agent)
+    api = AristonAPI(username, password, api_url, user_agent, session=session)
     if not await api.async_connect():
         raise ConnectionException
     return api
