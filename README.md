@@ -1,140 +1,76 @@
-[![CodeQL](https://github.com/fustom/python-ariston-api/actions/workflows/codeql.yml/badge.svg)](https://github.com/fustom/python-ariston-api/actions/workflows/codeql.yml) [![Upload Python Package](https://github.com/fustom/python-ariston-api/actions/workflows/python-publish.yml/badge.svg)](https://github.com/fustom/python-ariston-api/actions/workflows/python-publish.yml)
+[![Tests](https://github.com/vadsiraly/python-ariston-api/actions/workflows/tests.yml/badge.svg)](https://github.com/vadsiraly/python-ariston-api/actions/workflows/tests.yml)
+[![CodeQL](https://github.com/vadsiraly/python-ariston-api/actions/workflows/codeql.yml/badge.svg)](https://github.com/vadsiraly/python-ariston-api/actions/workflows/codeql.yml)
 
-# python-ariston-api
-A Python module for controlling Ariston devices with cloud polling.
-The following devices are currently supported:
-- Ariston Alteas One 24
-- Ariston Velis Evo
-- Ariston Velis Lux
-- Ariston Lydos Hybrid
-- Ariston Genus One
+# python-ariston-api (Fork)
+
+A Python module for controlling and monitoring Ariston NET devices via cloud polling.
+
+This repository is a maintained fork of [`fustom/python-ariston-api`](https://github.com/fustom/python-ariston-api), powering the companion Home Assistant integration fork [`vadsiraly/ariston-remotethermo-home-assistant-v4`](https://github.com/vadsiraly/ariston-remotethermo-home-assistant-v4). It stays rebased on upstream `main` and uses **`1.x`** versioning to avoid tag collisions with upstream `0.x` releases.
+
+## What's different in this fork
+
+On top of upstream's full device support, HTTP 429 rate-limit backoff, log/error redaction, and test suite, this fork adds:
+
+- **Lydos Hybrid boost temperature support:**
+  - `set_lydos_boost_temperature` / `async_set_lydos_boost_temperature` (`/boostTemperature` endpoint).
+  - `boost_req_temp_value` and `set_water_heater_boost_req_temp` / `async_set_water_heater_boost_req_temp`.
+  - Mode-aware `water_heater_target_temperature`, `water_heater_maximum_temperature`, and temperature setters: routes writes to boost temperature in both `BOOST` (`7`) and permanent boost (`8`), and caps `GREEN` mode to `SE_MAX_GREEN_SETPOINT_TEMPERATURE` (default `53.0 °C`).
+- **External `aiohttp.ClientSession` reuse:** `AristonAPI`, `Ariston.async_connect()`, and `_async_connect()` accept an optional `session` parameter (e.g. Home Assistant's shared session), add `async_close()`, release pooled connections before retries/sleeps, and handle chunked (`content_length is None`) JSON responses.
+- **Velis state & settings hardening:** Raises `ConnectionException` on empty plant data payloads instead of overwriting cached state, and periodically refreshes Velis `plant_settings` during state polling.
+
+## Supported devices
+
+- Ariston Lydos Hybrid (primary focus of this fork)
+- Ariston Velis Evo / Evo2 / Lux / Lux2 / Lydos / Andris 2
 - Ariston Nuos Split
-- Ariston Thision S
+- Ariston Alteas One 24 / Genus One (GALEVO)
+- Ariston / Elco Thision S (BSB)
 - Chaffoteaux INOA S 24
 
 ## Installation
-Use pip3 to install the latest version of this module.
-```
-pip3 install ariston
+
+Install directly from this repository tag:
+
+```sh
+pip install "ariston@git+https://github.com/vadsiraly/python-ariston-api.git@1.0.0"
 ```
 
 ## Tests
+
 Run the unit test suite with Python 3.11 or newer:
-```
+
+```sh
 python -m unittest discover --start-directory tests --verbose
 ```
 
-## The easy way (recommended for testing the module)
-First, open Python 3 and import ariston module.
-```
-python3
-```
-```python3
+## Quick start
+
+### Synchronous
+```python
 import ariston
-```
-### Syncronous
-Discover devices if you dont know your gateway id. You can skip this step.
-```python3
+
 raw_devices = ariston.discover("username", "password")
-```
-For example the gateway id for your first device.
-```python3
- raw_devices[0]['gw']
-```
-Get your device
-```python3
-device = ariston.hello("username", "password", "gateway", is_metric, "location")
-```
-[Go use your device section](#use-your-device)
-### Asyncronous
-```python3
-raw_devices = await ariston.async_discover("username", "password")
-device = await ariston.async_hello("username", "password", "gateway", is_metric, "location")
-```
-[Go use your device section](#use-your-device)
-## The ariston class way (recommended for integrate the module)
-First, open Python 3 and import Ariston class from this module.
-```
-python3
-```
-```python3
-from ariston import Ariston
-```
-Create a new Ariston instance
-```python3
-ariston = Ariston()
-```
-Now let's try some functions
-
-### Connect
-The cloud requests are asynchronous, so if you call them from a synchronous function or not even from function, you should use asyncio.
-```python3
-import asyncio
-```
-
-Sync
-```python3
-asyncio.run(ariston.async_connect("username", "password"))
-```
-Async
-```python3
-await ariston.async_connect("username", "password")
-```
-- username: Your ariston cloud username.
-- password: Your ariston cloud password.
-
-### Discovery
-Use this function to discover devices. You can skip this step if you already know the gateway id.
-
-Sync
-```python3
-devices = asyncio.run(ariston.async_discover())
-```
-Async
-```python3
-devices = await ariston.async_discover()
-```
-
-## Say hello
-Use this function to create the device object.
-
-Sync
-```python3
-device = asyncio.run(ariston.async_hello("gateway", is_metric, "location"))
-```
-Async
-```python3
-device = await ariston.async_hello("gateway", is_metric, "location")
-```
-- gateway: You can find the value in the returned discover dictionary name 'gw'
-- is_metric: Optional. True or False. True means metric, False means imperial. Only works with Galevo (Alteas One, Genus One, etc) system. Default is True.
-- language_tag: Optional. Check https://en.wikipedia.org/wiki/IETF_language_tag Only works with Galevo (Alteas One, Genus One, etc) system. Default is "en-US".
-
-## Use your device
-### Get device features
-Sync
-```python3
+gateway = raw_devices[0]["gw"]
+device = ariston.hello("username", "password", gateway)
 device.get_features()
-```
-Async
-```python3
-await device.async_get_features()
-```
-### Get device data
-Sync
-```python3
 device.update_state()
 ```
-Async
-```python3
-await device.async_update_state()
+
+### Asynchronous (recommended, with optional session reuse)
+```python
+import aiohttp
+from ariston import Ariston
+
+async with aiohttp.ClientSession() as session:
+    client = Ariston()
+    await client.async_connect("username", "password", session=session)
+    devices = await client.async_discover()
+    device = await client.async_hello(devices[0]["gw"])
+    await device.async_get_features()
+    await device.async_update_state()
+    await device.async_update_energy()
 ```
-### Get device energy
-Sync
-```python3
-device.update_energy()
-```
-Async
-```python3
-await device.async_update_energy()
-```
+
+## Credits & License
+
+Forked from [`fustom/python-ariston-api`](https://github.com/fustom/python-ariston-api). Licensed under the [MIT License](LICENSE).
