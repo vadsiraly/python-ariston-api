@@ -777,6 +777,15 @@ class AristonAPI:
             },
         )
 
+    def set_lydos_boost_temperature(self, gw_id: str, value: float) -> None:
+        """Set Velis Lydos boost temperature"""
+        self._post(
+            f"{self.__api_url}{ARISTON_VELIS}/{PlantData.Se.value}/{gw_id}/boostTemperature",
+            {
+                "new": value,
+            },
+        )
+
     def set_nuos_temperature(
         self,
         gw_id: str,
@@ -1736,6 +1745,15 @@ class AristonAPI:
         """Async set Velis Lydos temperature"""
         await self._async_post(
             f"{self.__api_url}{ARISTON_VELIS}/{PlantData.Se.value}/{gw_id}/temperature",
+            {
+                "new": value,
+            },
+        )
+
+    async def async_set_lydos_boost_temperature(self, gw_id: str, value: float) -> None:
+        """Async set Velis Lydos boost temperature"""
+        await self._async_post(
+            f"{self.__api_url}{ARISTON_VELIS}/{PlantData.Se.value}/{gw_id}/boostTemperature",
             {
                 "new": value,
             },

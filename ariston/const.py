@@ -498,6 +498,10 @@ class LydosDeviceProperties(EvoLydosDeviceProperties):
     BOOST_REQ_TEMP: Final[str] = "boostReqTemp"
 
 
+class LydosHybridDeviceProperties(LydosDeviceProperties):
+    """Constants for Velis Lydos Hybrid device properties"""
+
+
 class BsbDeviceProperties:
     """Constants for bsb device properties."""
 

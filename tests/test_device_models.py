@@ -520,7 +520,7 @@ class AristonDeviceModelTests(unittest.TestCase):
         self.assertEqual(device.electric_consumption_for_water_last_two_hours, 8)
 
         operations = (
-            ("set_water_heater_operation_mode", "async_set_water_heater_operation_mode", "BOOST"),
+            ("set_water_heater_operation_mode", "async_set_water_heater_operation_mode", "IMEMORY"),
             ("set_water_heater_temperature", "async_set_water_heater_temperature", 55),
             ("set_permanent_boost_value", "async_set_permanent_boost_value", False),
             ("set_anti_cooling_value", "async_set_anti_cooling_value", False),
@@ -534,7 +534,7 @@ class AristonDeviceModelTests(unittest.TestCase):
                 getattr(device, sync_name)(value)
                 if sync_name == "set_water_heater_operation_mode":
                     device.api.set_lydos_mode.assert_called_once_with(
-                        "gw-1", LydosPlantMode.BOOST
+                        "gw-1", LydosPlantMode.IMEMORY
                     )
                 elif sync_name == "set_water_heater_temperature":
                     self.assertTrue(device.api.set_lydos_temperature.called)
@@ -555,11 +555,53 @@ class AristonDeviceModelTests(unittest.TestCase):
 
         asyncio.run(set_values())
         device.api.async_set_lydos_mode.assert_awaited_once_with(
-            "gw-1", LydosPlantMode.BOOST
+            "gw-1", LydosPlantMode.IMEMORY
         )
-        self.assertEqual(device.data[LydosDeviceProperties.MODE], 7)
+        self.assertEqual(device.data[LydosDeviceProperties.MODE], LydosPlantMode.IMEMORY.value)
         self.assertEqual(device.data[LydosDeviceProperties.REQ_TEMP], 55)
         self.assertEqual(device.api.async_set_velis_plant_setting.await_count, 6)
+
+    def test_lydos_hybrid_boost_and_green_temperature_handling(self):
+        device = self.make_device(AristonLydosHybridDevice)
+        device.plant_settings = {
+            SeDeviceSettings.SE_MAX_SETPOINT_TEMPERATURE: 65,
+            SeDeviceSettings.SE_MAX_SETPOINT_TEMPERATURE_MAX: 75,
+            SeDeviceSettings.SE_MAX_GREEN_SETPOINT_TEMPERATURE: 53,
+        }
+        device.data = {
+            LydosDeviceProperties.MODE: LydosPlantMode.GREEN.value,
+            LydosDeviceProperties.REQ_TEMP: 60,
+            LydosDeviceProperties.BOOST_REQ_TEMP: 68,
+        }
+        device.api.async_set_lydos_temperature = AsyncMock()
+        device.api.async_set_lydos_boost_temperature = AsyncMock()
+
+        # GREEN mode caps max and target temperature to green max
+        self.assertEqual(device.water_heater_maximum_temperature, 53)
+        self.assertEqual(device.water_heater_target_temperature, 53)
+        device.set_water_heater_temperature(60)
+        device.api.set_lydos_temperature.assert_called_once_with("gw-1", 53)
+        asyncio.run(device.async_set_water_heater_temperature(62))
+        device.api.async_set_lydos_temperature.assert_awaited_once_with("gw-1", 53)
+
+        # BOOST (7) and permanent boost (8) route reads/writes to boostReqTemp up to max_boost
+        for boost_mode in (LydosPlantMode.BOOST.value, 8):
+            with self.subTest(boost_mode=boost_mode):
+                device.api.set_lydos_boost_temperature.reset_mock()
+                device.api.async_set_lydos_boost_temperature.reset_mock()
+                device.data[LydosDeviceProperties.MODE] = boost_mode
+                device.data[LydosDeviceProperties.BOOST_REQ_TEMP] = 68
+
+                self.assertEqual(device.water_heater_maximum_temperature, 75)
+                self.assertEqual(device.water_heater_target_temperature, 68)
+
+                device.set_water_heater_temperature(80)
+                device.api.set_lydos_boost_temperature.assert_called_once_with("gw-1", 75)
+                self.assertEqual(device.boost_req_temp_value, 75)
+
+                asyncio.run(device.async_set_water_heater_temperature(70))
+                device.api.async_set_lydos_boost_temperature.assert_awaited_once_with("gw-1", 70)
+                self.assertEqual(device.boost_req_temp_value, 70)
 
 
 if __name__ == "__main__":
