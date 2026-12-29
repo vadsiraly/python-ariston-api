@@ -7,9 +7,11 @@ A Python module for controlling and monitoring Ariston NET devices via cloud pol
 
 This repository is a maintained fork of [`fustom/python-ariston-api`](https://github.com/fustom/python-ariston-api), powering the companion Home Assistant integration fork [`vadsiraly/ariston-remotethermo-home-assistant-v4`](https://github.com/vadsiraly/ariston-remotethermo-home-assistant-v4). It stays rebased on upstream `main` and uses **`1.x`** versioning to avoid tag collisions with upstream `0.x` releases.
 
+For general supported devices and baseline functionality inherited from upstream, see the [upstream README](https://github.com/fustom/python-ariston-api#readme).
+
 ## What's different in this fork
 
-On top of upstream's full device support, HTTP 429 rate-limit backoff, log/error redaction, and test suite, this fork adds:
+In addition to everything provided by [upstream](https://github.com/fustom/python-ariston-api), this fork adds:
 
 - **Lydos Hybrid boost temperature support:**
   - `set_lydos_boost_temperature` / `async_set_lydos_boost_temperature` (`/boostTemperature` endpoint).
@@ -18,26 +20,15 @@ On top of upstream's full device support, HTTP 429 rate-limit backoff, log/error
 - **External `aiohttp.ClientSession` reuse:** `AristonAPI`, `Ariston.async_connect()`, and `_async_connect()` accept an optional `session` parameter (e.g. Home Assistant's shared session), add `async_close()`, release pooled connections before retries/sleeps, and handle chunked (`content_length is None`) JSON responses.
 - **Velis state & settings hardening:** Raises `ConnectionException` on empty plant data payloads instead of overwriting cached state, and periodically refreshes Velis `plant_settings` during state polling.
 
-## Supported devices
-
-- Ariston Lydos Hybrid (primary focus of this fork)
-- Ariston Velis Evo / Evo2 / Lux / Lux2 / Lydos / Andris 2
-- Ariston Nuos Split
-- Ariston Alteas One 24 / Genus One (GALEVO)
-- Ariston / Elco Thision S (BSB)
-- Chaffoteaux INOA S 24
-
 ## Installation
 
-Install directly from this repository tag:
+Install directly from a repository tag:
 
 ```sh
 pip install "ariston@git+https://github.com/vadsiraly/python-ariston-api.git@1.0.0"
 ```
 
 ## Tests
-
-Run the unit test suite with Python 3.11 or newer:
 
 ```sh
 python -m unittest discover --start-directory tests --verbose
